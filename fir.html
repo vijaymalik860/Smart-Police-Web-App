@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIR Management — Smart Police</title>
+  <link rel="stylesheet" href="css/style.css" /><link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .fir-mode-tabs { margin-bottom: 0; }
+    .fir-mode-icon { font-size: 1.1rem; }
+    .voice-section { text-align: center; padding: 40px 20px; }
+    .voice-visualizer {
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      height: 60px; margin: 20px auto; width: 200px;
+    }
+    .voice-bar {
+      width: 4px; background: var(--color-red); border-radius: 2px;
+      height: 8px; transition: height 0.1s ease;
+      animation: voicePulse 0.8s ease-in-out infinite;
+    }
+    .voice-bar:nth-child(2) { animation-delay: 0.1s; }
+    .voice-bar:nth-child(3) { animation-delay: 0.2s; }
+    .voice-bar:nth-child(4) { animation-delay: 0.3s; }
+    .voice-bar:nth-child(5) { animation-delay: 0.4s; }
+    .voice-bar:nth-child(6) { animation-delay: 0.3s; }
+    .voice-bar:nth-child(7) { animation-delay: 0.2s; }
+    .voice-bar:nth-child(8) { animation-delay: 0.1s; }
+    @keyframes voicePulse {
+      0%, 100% { height: 8px; opacity: 0.4; }
+      50% { height: 40px; opacity: 1; }
+    }
+    .voice-visualizer.inactive .voice-bar { animation: none; height: 8px; opacity: 0.2; }
+    .pdf-drop { padding: 50px; }
+    .pdf-preview { background: var(--bg-input); border-radius: var(--radius-md); padding: 16px; margin-top: 16px; }
+    .fir-status-filter { display: flex; gap: 8px; flex-wrap: wrap; }
+    .filter-chip {
+      padding: 6px 14px; border-radius: var(--radius-full);
+      background: var(--bg-input); border: 1px solid var(--border-color);
+      font-size: 0.8rem; cursor: pointer; transition: var(--transition); color: var(--text-secondary);
+    }
+    .filter-chip.active, .filter-chip:hover { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+    .fir-count { font-size: 0.8rem; color: var(--text-muted); }
+    .priority-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <nav class="sidebar" id="sidebar"></nav>
+  <div class="main-content">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" id="globalSearch" placeholder="Search FIRs..." />
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="lang-toggle">
+          <button class="lang-btn active" data-lang="en" onclick="App.setLang('en')">EN</button>
+          <button class="lang-btn" data-lang="hi" onclick="App.setLang('hi')">हि</button>
+        </div>
+        <a href="alerts.html" class="notif-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="notif-dot"></span></a>
+        <div class="avatar">R</div>
+      </div>
+    </header>
+
+    <div class="page-container">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">📋 FIR <span>Management</span></h1>
+          <p class="page-subtitle">File, track, and manage First Information Reports</p>
+        </div>
+        <button class="btn btn-primary" onclick="openFIRModal()">➕ File New FIR</button>
+      </div>
+
+      <!-- FIR List -->
+      <div class="card">
+        <div class="flex justify-between items-center mb-16" style="flex-wrap:wrap;gap:12px">
+          <!-- Fuzzy search -->
+          <div class="search-bar" style="min-width:260px; max-width:380px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <input type="text" id="firSearch" placeholder="Fuzzy search FIRs..." oninput="fuzzySearchFIRs(this.value)" />
+          </div>
+          <!-- Status filters -->
+          <div class="fir-status-filter">
+            <div class="filter-chip active" onclick="filterFIRs('all', this)">All <span class="fir-count" id="countAll"></span></div>
+            <div class="filter-chip" onclick="filterFIRs('pending', this)">🟡 Pending</div>
+            <div class="filter-chip" onclick="filterFIRs('investigating', this)">🔵 Investigating</div>
+            <div class="filter-chip" onclick="filterFIRs('resolved', this)">🟢 Resolved</div>
+            <div class="filter-chip" onclick="filterFIRs('urgent', this)">🔴 Urgent</div>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr><th>FIR No.</th><th>Complainant</th><th>Type</th><th>Location</th><th>Filed By</th><th>Date</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="firTableBody"></tbody>
+          </table>
+        </div>
+        <div id="noResults" class="empty-state hidden">
+          <p>🔍 No FIRs found matching your search.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FIR Modal -->
+<div class="modal-overlay" id="firModal">
+  <div class="modal" style="max-width:700px">
+    <div class="modal-header">
+      <div class="modal-title">📋 File New FIR</div>
+      <button class="modal-close" onclick="closeFIRModal()">✕</button>
+    </div>
+
+    <!-- Input Mode Tabs -->
+    <div class="tabs fir-mode-tabs">
+      <button class="tab active" onclick="switchFIRTab('type', this)"><span class="fir-mode-icon">✍️</span> Type</button>
+      <button class="tab" onclick="switchFIRTab('voice', this)"><span class="fir-mode-icon">🎤</span> Voice</button>
+      <button class="tab" onclick="switchFIRTab('pdf', this)"><span class="fir-mode-icon">📄</span> PDF Upload</button>
+    </div>
+
+    <!-- Tab: Type -->
+    <div class="tab-panel active" id="tab-type">
+      <form id="firForm" onsubmit="submitFIR(event)">
+        <div class="grid-2 gap-12">
+          <div class="form-group">
+            <label class="form-label">Complainant Name *</label>
+            <input type="text" class="form-control" id="f_name" placeholder="Full name" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phone Number</label>
+            <input type="text" class="form-control" id="f_phone" placeholder="+91 XXXXX XXXXX" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Crime Type *</label>
+            <select class="form-control" id="f_type" required>
+              <option value="">Select type...</option>
+              <option>Theft</option><option>Robbery</option><option>Assault</option>
+              <option>Fraud</option><option>Cybercrime</option><option>Murder</option>
+              <option>Missing Person</option><option>Domestic Violence</option><option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Priority</label>
+            <select class="form-control" id="f_priority">
+              <option>Normal</option><option>High</option><option>Urgent</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Location *</label>
+            <input type="text" class="form-control" id="f_location" placeholder="Incident location" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Date & Time *</label>
+            <input type="datetime-local" class="form-control" id="f_datetime" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
+            <label class="form-label" style="margin-bottom:0;">Incident Description *</label>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button type="button" class="btn btn-sm" style="background:rgba(139,92,246,0.15); color:var(--color-purple); border:1px solid rgba(139,92,246,0.3); font-size:0.75rem; padding:4px 10px;" id="aiTranslateBtn" onclick="translateDescAI()">✨ Translate to HI</button>
+              <div class="lang-toggle" style="padding:2px; background:var(--bg-secondary);">
+                <button type="button" class="lang-btn active" id="descLangEn" onclick="setDescLang('en')" style="padding:2px 8px; font-size:0.7rem;">EN</button>
+                <button type="button" class="lang-btn" id="descLangHi" onclick="setDescLang('hi')" style="padding:2px 8px; font-size:0.7rem;">हि</button>
+              </div>
+            </div>
+          </div>
+          <textarea class="form-control" id="f_desc" rows="4" placeholder="Describe the incident in detail..." required style="resize:vertical" lang="en"></textarea>
+          <div id="descHint" class="text-xs text-muted fade-in" style="margin-top:6px; display:none;">💡 <b>Hindi Mode:</b> Use your Hindi keyboard, or switch to the <b>Voice</b> tab to dictate the complaint in Hindi directly.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Witnesses (optional)</label>
+          <input type="text" class="form-control" id="f_witness" placeholder="Names of witnesses, comma separated" />
+        </div>
+        <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="btn btn-secondary" onclick="closeFIRModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">📋 Submit FIR</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Tab: Voice -->
+    <div class="tab-panel" id="tab-voice">
+      <div class="voice-section">
+        <div class="voice-visualizer inactive" id="voiceViz">
+          <div class="voice-bar"></div><div class="voice-bar"></div><div class="voice-bar"></div>
+          <div class="voice-bar"></div><div class="voice-bar"></div><div class="voice-bar"></div>
+          <div class="voice-bar"></div><div class="voice-bar"></div>
+        </div>
+        <button class="record-btn" id="recordBtn" onclick="toggleRecording()">
+          <span class="record-pulse"></span>
+          <span id="recordBtnText">🎤 Start Recording</span>
+        </button>
+        <p class="text-sm text-muted mt-12">Speak your complaint. It will be auto-filled in the form.</p>
+        <div id="voiceTranscript" style="margin-top:16px; min-height:60px; background:var(--bg-input); border-radius:var(--radius-md); padding:14px; text-align:left; font-size:0.9rem; color:var(--text-secondary); display:none;"></div>
+        <button id="useTranscriptBtn" class="btn btn-primary mt-16 hidden" onclick="useVoiceTranscript()">
+          ✅ Use This Text in Form
+        </button>
+      </div>
+    </div>
+
+    <!-- Tab: PDF -->
+    <div class="tab-panel" id="tab-pdf">
+      <div class="drop-zone pdf-drop" id="pdfDropZone" onclick="document.getElementById('pdfInput').click()"
+           ondragover="event.preventDefault(); this.classList.add('drag-over')"
+           ondragleave="this.classList.remove('drag-over')"
+           ondrop="handlePDFDrop(event)">
+        <div class="drop-zone-icon">📄</div>
+        <p><strong>Click or drag a PDF</strong> complaint here</p>
+        <p style="font-size:0.8rem; margin-top:8px; color:var(--text-muted)">Supported: .pdf, .docx, .txt</p>
+        <input type="file" id="pdfInput" accept=".pdf,.docx,.txt" style="display:none" onchange="handlePDFUpload(this)" />
+      </div>
+      <div id="pdfPreview" class="pdf-preview hidden">
+        <div style="display:flex;align-items:center;gap:10px; margin-bottom:10px;">
+          <span style="font-size:1.5rem">📄</span>
+          <div>
+            <div class="font-semibold" id="pdfFileName"></div>
+            <div class="text-xs text-muted">Preview loaded · Switch to Type tab to review & submit</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- View FIR Modal -->
+<div class="modal-overlay" id="viewFIRModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="viewFIRTitle">FIR Details</div>
+      <button class="modal-close" onclick="closeViewModal()">✕</button>
+    </div>
+    <div id="viewFIRContent"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="js/app.js"></script>
+<script>
+// Sample FIR data
+let firs = [
+  { id:'#2024-1153', name:'Suresh Patel', phone:'9876543210', type:'Theft', location:'Sadar Bazar', officer:'R. Kumar', date:'17 Mar 2026', status:'pending', priority:'High', desc:'Mobile phone and wallet stolen from market area.' },
+  { id:'#2024-1152', name:'Meera Singh', phone:'9123456780', type:'Fraud', location:'Civil Lines', officer:'A. Sharma', date:'16 Mar 2026', status:'investigating', priority:'Normal', desc:'Online banking fraud of ₹45,000.' },
+  { id:'#2024-1151', name:'Abdul Karim', phone:'8765432109', type:'Assault', location:'Lal Chowk', officer:'R. Kumar', date:'16 Mar 2026', status:'resolved', priority:'High', desc:'Physical assault by unknown persons.' },
+  { id:'#2024-1150', name:'Priya Sharma', phone:'9012345678', type:'Cybercrime', location:'Gandhi Nagar', officer:'P. Verma', date:'15 Mar 2026', status:'investigating', priority:'Normal', desc:'Harassment via social media platforms.' },
+  { id:'#2024-1149', name:'Rajesh Gupta', phone:'9988776655', type:'Robbery', location:'Station Road', officer:'S. Singh', date:'15 Mar 2026', status:'urgent', priority:'Urgent', desc:'Armed robbery at petrol pump. Suspect fled on bike.' },
+  { id:'#2024-1148', name:'Kavita Rao', phone:'9876512345', type:'Missing Person', location:'Sector 12', officer:'A. Sharma', date:'14 Mar 2026', status:'pending', priority:'High', desc:'15-year-old daughter missing since morning.' },
+  { id:'#2024-1147', name:'Mohan Lal', phone:'9123498765', type:'Domestic Violence', location:'Civil Lines', officer:'R. Kumar', date:'14 Mar 2026', status:'resolved', priority:'Normal', desc:'Domestic dispute reported by neighbor.' },
+];
+
+const STATUS_BADGE = {
+  pending: '<span class="badge badge-yellow">Pending</span>',
+  investigating: '<span class="badge badge-blue">Investigating</span>',
+  resolved: '<span class="badge badge-green">Resolved</span>',
+  urgent: '<span class="badge badge-red">Urgent</span>',
+};
+
+const PRIORITY_COLOR = { Urgent: 'var(--color-red)', High: 'var(--color-yellow)', Normal: 'var(--color-cyan)' };
+
+let filteredFirs = [...firs];
+let currentFilter = 'all';
+
+// Fuse.js setup
+let fuse = new Fuse(firs, { keys: ['id','name','type','location','officer','desc'], threshold: 0.4 });
+
+function renderFIRTable(data) {
+  const tbody = document.getElementById('firTableBody');
+  const noRes = document.getElementById('noResults');
+  if (!data.length) { tbody.innerHTML = ''; noRes.classList.remove('hidden'); return; }
+  noRes.classList.add('hidden');
+  tbody.innerHTML = data.map(f => `
+    <tr>
+      <td class="td-primary">${f.id}</td>
+      <td>${f.name}<br><span class="text-xs text-muted">${f.phone}</span></td>
+      <td><span class="badge badge-gray">${f.type}</span></td>
+      <td>📍 ${f.location}</td>
+      <td>${f.officer}</td>
+      <td>${f.date}</td>
+      <td>${STATUS_BADGE[f.status] || ''}</td>
+      <td style="display:flex;gap:6px;">
+        <button class="btn btn-sm btn-secondary" onclick="viewFIR('${f.id}')">👁 View</button>
+      </td>
+    </tr>
+  `).join('');
+  document.getElementById('countAll').textContent = `(${firs.length})`;
+}
+
+function fuzzySearchFIRs(query) {
+  if (!query.trim()) { filteredFirs = currentFilter === 'all' ? [...firs] : firs.filter(f => f.status === currentFilter); renderFIRTable(filteredFirs); return; }
+  const results = fuse.search(query).map(r => r.item);
+  filteredFirs = currentFilter === 'all' ? results : results.filter(f => f.status === currentFilter);
+  renderFIRTable(filteredFirs);
+}
+
+function filterFIRs(status, el) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  currentFilter = status;
+  const q = document.getElementById('firSearch').value;
+  if (q) { fuzzySearchFIRs(q); return; }
+  filteredFirs = status === 'all' ? [...firs] : firs.filter(f => f.status === status);
+  renderFIRTable(filteredFirs);
+}
+
+// Modal
+function openFIRModal() {
+  document.getElementById('firModal').classList.add('active');
+  document.getElementById('f_datetime').value = new Date().toISOString().slice(0,16);
+}
+function closeFIRModal() { document.getElementById('firModal').classList.remove('active'); }
+
+function switchFIRTab(tab, btn) {
+  document.querySelectorAll('.fir-mode-tabs .tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+function setDescLang(lang) {
+  const ta = document.getElementById('f_desc');
+  const btn = document.getElementById('aiTranslateBtn');
+  document.getElementById('descLangEn').classList.toggle('active', lang==='en');
+  document.getElementById('descLangHi').classList.toggle('active', lang==='hi');
+  ta.setAttribute('lang', lang);
+  if (lang === 'hi') {
+    ta.placeholder = "घटना का विस्तृत विवरण यहाँ लिखें...";
+    document.getElementById('descHint').style.display = 'block';
+    if(btn) btn.innerHTML = "✨ Translate to EN";
+  } else {
+    ta.placeholder = "Describe the incident in detail...";
+    document.getElementById('descHint').style.display = 'none';
+    if(btn) btn.innerHTML = "✨ Translate to HI";
+  }
+}
+
+async function translateDescAI() {
+  const ta = document.getElementById('f_desc');
+  const text = ta.value.trim();
+  if (!text) { showToast('⚠️ Please enter some text to translate.'); return; }
+  
+  const btn = document.getElementById('aiTranslateBtn');
+  const oHtml = btn.innerHTML;
+  btn.innerHTML = "⏳ Translating...";
+  btn.disabled = true;
+  
+  const currentLang = ta.getAttribute('lang') || 'en';
+  const targetLang = currentLang === 'en' ? 'hi' : 'en';
+  
+  // Actual Gemini AI Call if API key exists
+  const apiKey = localStorage.getItem('sp_gemini_key');
+  let result = text;
+  
+  if (apiKey) {
+    try {
+      const prompt = targetLang === 'en' 
+        ? `Translate the following text to English accurately. Return ONLY the translated string without quotes or extra context:\\n\\n${text}`
+        : `Translate the following text to Hindi accurately. Return ONLY the translated string without quotes or extra context:\\n\\n${text}`;
+      
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      const data = await res.json();
+      if (data.candidates && data.candidates[0]) {
+        result = data.candidates[0].content.parts[0].text.trim();
+        showToast('✅ Text translated successfully by Gemini AI.');
+      } else {
+        throw new Error('Invalid API response');
+      }
+    } catch(err) {
+      console.error(err);
+      showToast('❌ AI Error: Failed to translate. Check API Key or Network.');
+      btn.innerHTML = oHtml;
+      btn.disabled = false;
+      return;
+    }
+  } else {
+    // Simulated AI delay fallback
+    await new Promise(r => setTimeout(r, 600));
+    if (targetLang === 'en') {
+      if (text.toLowerCase().includes('mujhe ramesh mila') || text.toLowerCase().includes('मुझे रमेश मिला')) result = 'I met Ramesh.';
+      else result = '[Mocked English]:\\n' + text;
+    } else {
+      if (text.toLowerCase().includes('i met ramesh')) result = 'मुझे रमेश मिला।';
+      else result = '[Mocked Hindi]:\\n' + text;
+    }
+    showToast('⚠️ Mock translation used. Add API key in Settings for real AI.');
+  }
+  
+  ta.value = result;
+  setDescLang(targetLang);
+  
+  btn.disabled = false;
+}
+
+function submitFIR(e) {
+  e.preventDefault();
+  const newFIR = {
+    id: `#2024-${1153 + firs.length + 1}`,
+    name: document.getElementById('f_name').value,
+    phone: document.getElementById('f_phone').value || 'N/A',
+    type: document.getElementById('f_type').value,
+    location: document.getElementById('f_location').value,
+    officer: 'R. Kumar',
+    date: new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }),
+    status: 'pending',
+    priority: document.getElementById('f_priority').value,
+    desc: document.getElementById('f_desc').value,
+  };
+  firs.unshift(newFIR);
+  fuse = new Fuse(firs, { keys: ['id','name','type','location','officer','desc'], threshold: 0.4 });
+  filteredFirs = [...firs];
+  renderFIRTable(filteredFirs);
+  closeFIRModal();
+  document.getElementById('firForm').reset();
+  showToast('✅ FIR filed successfully! ID: ' + newFIR.id);
+  setTimeout(() => viewFIR(newFIR.id), 400); // Auto-open the FIR allowing them to download PDF
+}
+
+function viewFIR(id) {
+  const f = firs.find(x => x.id === id);
+  if (!f) return;
+  document.getElementById('viewFIRTitle').textContent = f.id + ' — ' + f.type;
+  document.getElementById('viewFIRContent').innerHTML = `
+    <div id="print-fir-area" style="padding:10px; background:var(--bg-card); border-radius:var(--radius-md);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+        <h2 style="margin:0; font-size: 1.2rem; color:var(--text-primary);">Smart Police — FIR Report</h2>
+        <div style="font-weight: 700; font-size: 1.1rem; color:var(--color-primary);">${f.id}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div><div class="form-label">Complainant</div><div class="font-semibold">${f.name}</div></div>
+        <div><div class="form-label">Phone</div><div>${f.phone}</div></div>
+        <div><div class="form-label">Crime Type</div><div>${STATUS_BADGE[f.status]}&nbsp;<span class="badge badge-gray">${f.type}</span></div></div>
+        <div><div class="form-label">Priority</div><div style="color:${PRIORITY_COLOR[f.priority]};font-weight:600">${f.priority}</div></div>
+        <div><div class="form-label">Location</div><div>📍 ${f.location}</div></div>
+        <div><div class="form-label">Filed By</div><div>${f.officer}</div></div>
+        <div><div class="form-label">Date</div><div>${f.date}</div></div>
+      </div>
+      <div style="margin-top:16px;">
+        <div class="form-label">Description</div>
+        <div style="background:var(--bg-input);border-radius:var(--radius-md);padding:14px;color:var(--text-secondary);font-size:0.9rem;margin-top:6px;">${f.desc}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" onclick="downloadFIRPdf('${f.id}')">📄 Download PDF</button>
+      <button class="btn btn-success btn-sm" onclick="updateStatus('${f.id}','resolved');closeViewModal()">✅ Mark Resolved</button>
+      <button class="btn btn-danger btn-sm" onclick="updateStatus('${f.id}','urgent');closeViewModal()">🚨 Mark Urgent</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeViewModal()">Close</button>
+    </div>
+  `;
+  document.getElementById('viewFIRModal').classList.add('active');
+}
+function closeViewModal() { document.getElementById('viewFIRModal').classList.remove('active'); }
+
+function downloadFIRPdf(firId) {
+  const element = document.getElementById('print-fir-area');
+  const opt = {
+    margin:       0.5,
+    filename:     'FIR_' + firId.replace('#', '') + '.pdf',
+    image:        { type: 'jpeg', quality: 0.98 },
+    html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#070b14' }, // Uses our dark mode background
+    jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+  };
+  
+  showToast('⏳ Generating PDF...');
+  html2pdf().set(opt).from(element).save().then(() => {
+    showToast('✅ PDF downloaded successfully!');
+  });
+}
+
+function updateStatus(id, status) {
+  const f = firs.find(x => x.id === id);
+  if (f) { f.status = status; renderFIRTable(filteredFirs); }
+}
+
+// Voice recording (Web Speech API)
+let recognition = null;
+let isRecording = false;
+let voiceTranscriptText = '';
+
+function toggleRecording() {
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    alert('Speech recognition not supported in this browser. Use Chrome or Edge.');
+    return;
+  }
+  if (isRecording) {
+    recognition.stop(); return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  const currentLang = document.getElementById('f_desc').getAttribute('lang');
+  recognition.lang = currentLang === 'hi' ? 'hi-IN' : 'en-IN';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.onstart = () => {
+    isRecording = true;
+    document.getElementById('recordBtn').classList.add('recording');
+    document.getElementById('recordBtnText').textContent = '⏹ Stop Recording';
+    document.getElementById('voiceViz').classList.remove('inactive');
+    document.getElementById('voiceTranscript').style.display = 'block';
+  };
+  recognition.onresult = (e) => {
+    let transcript = '';
+    for (let i = 0; i < e.results.length; i++) transcript += e.results[i][0].transcript;
+    voiceTranscriptText = transcript;
+    document.getElementById('voiceTranscript').textContent = transcript;
+    document.getElementById('useTranscriptBtn').classList.remove('hidden');
+  };
+  recognition.onend = () => {
+    isRecording = false;
+    document.getElementById('recordBtn').classList.remove('recording');
+    document.getElementById('recordBtnText').textContent = '🎤 Start Recording';
+    document.getElementById('voiceViz').classList.add('inactive');
+  };
+  recognition.start();
+}
+
+function useVoiceTranscript() {
+  document.getElementById('f_desc').value = voiceTranscriptText;
+  switchFIRTab('type', document.querySelectorAll('.fir-mode-tabs .tab')[0]);
+  document.querySelectorAll('.fir-mode-tabs .tab').forEach((t,i) => { if(i===0) t.classList.add('active'); else t.classList.remove('active'); });
+}
+
+// PDF Upload
+function handlePDFDrop(e) {
+  e.preventDefault();
+  document.getElementById('pdfDropZone').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) processPDFFile(file);
+}
+function handlePDFUpload(input) { if (input.files[0]) processPDFFile(input.files[0]); }
+function processPDFFile(file) {
+  document.getElementById('pdfFileName').textContent = file.name + ' (' + (file.size/1024).toFixed(0) + ' KB)';
+  document.getElementById('pdfPreview').classList.remove('hidden');
+  // Auto-fill description
+  document.getElementById('f_desc').value = `[Complaint uploaded from PDF: ${file.name}]\nPlease review and complete the form details.`;
+  showToast('📄 PDF loaded. Switch to "Type" tab to complete and submit.');
+}
+
+// Toast
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--color-primary);color:#fff;padding:12px 20px;border-radius:12px;font-size:0.875rem;font-weight:600;z-index:9999;animation:fadeInUp 0.3s ease;box-shadow:0 8px 24px rgba(59,130,246,0.4)';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+// Init
+renderFIRTable(firs);
+document.getElementById('countAll').textContent = `(${firs.length})`;
+</script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evidence Management — Smart Police</title>
+  <link rel="stylesheet" href="css/style.css" /><link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .evidence-types { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .evidence-type-btn {
+      padding: 8px 16px; border-radius: var(--radius-full);
+      background: var(--bg-input); border: 1px solid var(--border-color);
+      font-size: 0.82rem; cursor: pointer; transition: var(--transition); color: var(--text-secondary);
+    }
+    .evidence-type-btn.active, .evidence-type-btn:hover { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+    .evidence-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+    .evidence-card {
+      background: var(--bg-card); border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg); overflow: hidden;
+      transition: var(--transition); cursor: pointer;
+    }
+    .evidence-card:hover { border-color: var(--color-primary); transform: translateY(-2px); box-shadow: var(--shadow-card); }
+    .evidence-preview {
+      height: 130px; display: flex; align-items: center; justify-content: center;
+      font-size: 3rem; background: var(--bg-input); position: relative;
+    }
+    .evidence-type-tag {
+      position: absolute; top: 8px; right: 8px;
+      background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+      border-radius: var(--radius-full); padding: 2px 8px; font-size: 0.7rem; color: #fff;
+    }
+    .evidence-info { padding: 12px; }
+    .evidence-name { font-size: 0.82rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .evidence-meta { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+    .evidence-case-tag { font-size: 0.7rem; color: var(--color-cyan); margin-top: 4px; }
+    .upload-zone-types { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; justify-content: center; }
+    .upload-type-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      padding: 14px 20px; border-radius: var(--radius-md);
+      background: var(--bg-input); border: 1px solid var(--border-color);
+      cursor: pointer; transition: var(--transition); color: var(--text-secondary); font-size: 0.8rem;
+    }
+    .upload-type-btn:hover { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-glow); }
+    .upload-type-icon { font-size: 1.8rem; }
+    audio { width: 100%; margin-top: 8px; }
+    .chain-custody {
+      background: var(--bg-input); border-radius: var(--radius-md); padding: 14px;
+      margin-top: 16px; font-size: 0.8rem; color: var(--text-secondary);
+    }
+    .chain-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
+    .chain-row:last-child { border-bottom: none; }
+    .chain-dot { width: 8px; height: 8px; background: var(--color-green); border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <nav class="sidebar" id="sidebar"></nav>
+  <div class="main-content">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 style="font-size:1.1rem;font-weight:700;">🔍 Evidence <span style="color:var(--color-primary)">Management</span></h1>
+      </div>
+      <div class="topbar-right">
+        <div class="lang-toggle">
+          <button class="lang-btn active" data-lang="en" onclick="App.setLang('en')">EN</button>
+          <button class="lang-btn" data-lang="hi" onclick="App.setLang('hi')">हि</button>
+        </div>
+        <a href="alerts.html" class="notif-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="notif-dot"></span></a>
+        <div class="avatar">R</div>
+      </div>
+    </header>
+
+    <div class="page-container">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">🔍 Evidence <span>Management</span></h1>
+          <p class="page-subtitle">Secure upload & chain-of-custody tracking for all evidence types</p>
+        </div>
+        <button class="btn btn-primary" onclick="openUploadModal()">📤 Upload Evidence</button>
+      </div>
+
+      <!-- Stats -->
+      <div class="grid-4 mb-24">
+        <div class="stat-card blue"><div class="stat-icon blue">🖼️</div><div class="stat-info"><div class="stat-value">84</div><div class="stat-label">Photos</div></div></div>
+        <div class="stat-card purple"><div class="stat-icon purple">🎬</div><div class="stat-info"><div class="stat-value">23</div><div class="stat-label">Videos</div></div></div>
+        <div class="stat-card cyan"><div class="stat-icon cyan">📄</div><div class="stat-info"><div class="stat-value">127</div><div class="stat-label">Documents</div></div></div>
+        <div class="stat-card red"><div class="stat-icon red">🎤</div><div class="stat-info"><div class="stat-value">41</div><div class="stat-label">Voice Recordings</div></div></div>
+      </div>
+
+      <!-- Filter by type -->
+      <div class="evidence-types">
+        <button class="evidence-type-btn active" onclick="filterEvidence('all',this)">All (275)</button>
+        <button class="evidence-type-btn" onclick="filterEvidence('photo',this)">🖼️ Photos</button>
+        <button class="evidence-type-btn" onclick="filterEvidence('video',this)">🎬 Videos</button>
+        <button class="evidence-type-btn" onclick="filterEvidence('document',this)">📄 Documents</button>
+        <button class="evidence-type-btn" onclick="filterEvidence('voice',this)">🎤 Voice</button>
+      </div>
+
+      <!-- Gallery Grid -->
+      <div class="evidence-grid" id="evidenceGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Upload Modal -->
+<div class="modal-overlay" id="uploadModal">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-header">
+      <div class="modal-title">📤 Upload Evidence</div>
+      <button class="modal-close" onclick="closeUploadModal()">✕</button>
+    </div>
+
+    <div class="grid-2 gap-12 mb-16">
+      <div class="form-group">
+        <label class="form-label">Case ID *</label>
+        <input type="text" class="form-control" id="ev_case" placeholder="e.g. C-441" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Evidence Type</label>
+        <select class="form-control" id="ev_type">
+          <option value="photo">🖼️ Photo</option>
+          <option value="video">🎬 Video</option>
+          <option value="document">📄 Document</option>
+          <option value="voice">🎤 Voice Recording</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <input type="text" class="form-control" id="ev_desc" placeholder="Evidence description..." />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Collected By</label>
+        <input type="text" class="form-control" id="ev_officer" placeholder="Officer name" value="R. Kumar" />
+      </div>
+    </div>
+
+    <!-- Universal Drop Zone -->
+    <div class="drop-zone" id="evDropZone"
+         onclick="document.getElementById('evFileInput').click()"
+         ondragover="event.preventDefault();this.classList.add('drag-over')"
+         ondragleave="this.classList.remove('drag-over')"
+         ondrop="handleEvDrop(event)">
+      <div class="drop-zone-icon">📂</div>
+      <p><strong>Click or drag files here</strong></p>
+      <p style="font-size:0.8rem;margin-top:6px;color:var(--text-muted)">Supports: JPG, PNG, MP4, WebM, PDF, DOCX, MP3, WAV</p>
+      <input type="file" id="evFileInput" multiple
+        accept="image/*,video/*,.pdf,.docx,.txt,.mp3,.wav,.ogg"
+        style="display:none" onchange="handleEvFiles(this.files)" />
+    </div>
+
+    <!-- Quick type buttons -->
+    <div class="upload-zone-types">
+      <label class="upload-type-btn">
+        <span class="upload-type-icon">🖼️</span>Photo
+        <input type="file" accept="image/*" multiple style="display:none" onchange="handleEvFiles(this.files)" />
+      </label>
+      <label class="upload-type-btn">
+        <span class="upload-type-icon">🎬</span>Video
+        <input type="file" accept="video/*" multiple style="display:none" onchange="handleEvFiles(this.files)" />
+      </label>
+      <label class="upload-type-btn">
+        <span class="upload-type-icon">📄</span>Document
+        <input type="file" accept=".pdf,.docx,.txt" multiple style="display:none" onchange="handleEvFiles(this.files)" />
+      </label>
+      <div class="upload-type-btn" onclick="startVoiceEvidence()">
+        <span class="upload-type-icon" id="voiceEvidenceIcon">🎤</span>
+        <span id="voiceEvidenceLabel">Record Voice</span>
+      </div>
+    </div>
+
+    <div id="evPreviewArea" style="margin-top:16px;"></div>
+
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
+      <button class="btn btn-secondary" onclick="closeUploadModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitEvidence()">📤 Upload Evidence</button>
+    </div>
+  </div>
+</div>
+
+<!-- View Evidence Modal -->
+<div class="modal-overlay" id="viewEvModal">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title" id="viewEvTitle">Evidence Detail</div><button class="modal-close" onclick="document.getElementById('viewEvModal').classList.remove('active')">✕</button></div>
+    <div id="viewEvContent"></div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+const EV_ICONS = { photo:'🖼️', video:'🎬', document:'📄', voice:'🎤' };
+const EV_COLORS = { photo:'blue', video:'purple', document:'cyan', voice:'red' };
+
+let evidenceItems = [
+  { id:'EV-001', name:'Crime_scene_photo_001.jpg', type:'photo', caseId:'C-441', desc:'Crime scene photo — front view', officer:'K. Sharma', date:'17 Mar 2026', size:'2.4 MB' },
+  { id:'EV-002', name:'CCTV_footage_station_rd.mp4', type:'video', caseId:'C-441', desc:'CCTV footage from Station Road intersection', officer:'R. Kumar', date:'17 Mar 2026', size:'145 MB' },
+  { id:'EV-003', name:'FIR_complaint_scan.pdf', type:'document', caseId:'C-440', desc:'Scanned FIR complaint form', officer:'A. Sharma', date:'16 Mar 2026', size:'0.8 MB' },
+  { id:'EV-004', name:'Witness_statement_audio.mp3', type:'voice', caseId:'C-440', desc:'Witness statement audio recording', officer:'P. Verma', date:'16 Mar 2026', size:'12 MB' },
+  { id:'EV-005', name:'Suspect_photo_front.jpg', type:'photo', caseId:'C-438', desc:'Suspect identification photo', officer:'S. Singh', date:'15 Mar 2026', size:'1.1 MB' },
+  { id:'EV-006', name:'Bank_statement_fraud.pdf', type:'document', caseId:'C-439', desc:'Bank account statement showing fraudulent transactions', officer:'R. Kumar', date:'15 Mar 2026', size:'3.2 MB' },
+  { id:'EV-007', name:'Scene_video_02.mp4', type:'video', caseId:'C-438', desc:'Body cam footage from responding officer', officer:'K. Sharma', date:'14 Mar 2026', size:'89 MB' },
+  { id:'EV-008', name:'Call_recording_suspect.wav', type:'voice', caseId:'C-439', desc:'Recorded phone call with suspect', officer:'A. Sharma', date:'14 Mar 2026', size:'8 MB' },
+];
+
+let currentFilter = 'all';
+
+function renderEvidence(filter) {
+  const data = filter === 'all' ? evidenceItems : evidenceItems.filter(e => e.type === filter);
+  const grid = document.getElementById('evidenceGrid');
+  grid.innerHTML = data.map(ev => `
+    <div class="evidence-card fade-in-up" onclick="viewEvidence('${ev.id}')">
+      <div class="evidence-preview" style="background:var(--bg-${EV_COLORS[ev.type]||'input'})22">
+        <span style="font-size:3.5rem">${EV_ICONS[ev.type]}</span>
+        <div class="evidence-type-tag">${ev.type.toUpperCase()}</div>
+      </div>
+      <div class="evidence-info">
+        <div class="evidence-name" title="${ev.name}">${ev.name}</div>
+        <div class="evidence-meta">📅 ${ev.date} · ${ev.size}</div>
+        <div class="evidence-case-tag">🔗 Case: ${ev.caseId}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterEvidence(type, btn) {
+  document.querySelectorAll('.evidence-type-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFilter = type;
+  renderEvidence(type);
+}
+
+function viewEvidence(id) {
+  const ev = evidenceItems.find(e => e.id === id);
+  if (!ev) return;
+  document.getElementById('viewEvTitle').textContent = ev.name;
+  document.getElementById('viewEvContent').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+      <div><div class="form-label">Type</div><div style="font-size:1.5rem">${EV_ICONS[ev.type]} <span class="badge badge-${EV_COLORS[ev.type]}">${ev.type}</span></div></div>
+      <div><div class="form-label">Case ID</div><div class="font-semibold text-primary-color">${ev.caseId}</div></div>
+      <div><div class="form-label">Description</div><div>${ev.desc}</div></div>
+      <div><div class="form-label">Collected By</div><div>${ev.officer}</div></div>
+      <div><div class="form-label">Upload Date</div><div>${ev.date}</div></div>
+      <div><div class="form-label">File Size</div><div>${ev.size}</div></div>
+    </div>
+    <div class="chain-custody">
+      <div class="form-label" style="margin-bottom:8px">⛓ Chain of Custody</div>
+      <div class="chain-row"><div class="chain-dot"></div><div><b>${ev.officer}</b> collected evidence · ${ev.date}</div></div>
+      <div class="chain-row"><div class="chain-dot"></div><div><b>Evidence Room</b> received & sealed · ${ev.date}</div></div>
+      <div class="chain-row"><div class="chain-dot" style="background:var(--color-primary)"></div><div><b>R. Kumar</b> reviewed for investigation · 17 Mar 2026</div></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px;">
+      <button class="btn btn-primary btn-sm">⬇️ Download</button>
+      <button class="btn btn-danger btn-sm">🗑 Delete</button>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('viewEvModal').classList.remove('active')">Close</button>
+    </div>
+  `;
+  document.getElementById('viewEvModal').classList.add('active');
+}
+
+function openUploadModal() { document.getElementById('uploadModal').classList.add('active'); }
+function closeUploadModal() { document.getElementById('uploadModal').classList.remove('active'); document.getElementById('evPreviewArea').innerHTML = ''; }
+
+function handleEvDrop(e) {
+  e.preventDefault();
+  document.getElementById('evDropZone').classList.remove('drag-over');
+  handleEvFiles(e.dataTransfer.files);
+}
+
+function handleEvFiles(files) {
+  const area = document.getElementById('evPreviewArea');
+  area.innerHTML = '';
+  Array.from(files).forEach(f => {
+    const div = document.createElement('div');
+    div.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px;background:var(--bg-input);border-radius:8px;margin-bottom:8px;font-size:0.85rem;';
+    const t = f.type.startsWith('image') ? '🖼️' : f.type.startsWith('video') ? '🎬' : f.type.startsWith('audio') ? '🎤' : '📄';
+    div.innerHTML = `<span style="font-size:1.5rem">${t}</span><div><div style="font-weight:600">${f.name}</div><div style="font-size:0.75rem;color:var(--text-muted)">${(f.size/1024/1024).toFixed(2)} MB</div></div><span style="margin-left:auto;color:var(--color-green)">✅</span>`;
+    area.appendChild(div);
+  });
+}
+
+let voiceEvidenceRecording = false;
+let voiceEvidenceRec = null;
+function startVoiceEvidence() {
+  if (!navigator.mediaDevices) { alert('Microphone not supported'); return; }
+  const icon = document.getElementById('voiceEvidenceIcon');
+  const label = document.getElementById('voiceEvidenceLabel');
+  if (!voiceEvidenceRecording) {
+    navigator.mediaDevices.getUserMedia({ audio:true }).then(stream => {
+      voiceEvidenceRec = new MediaRecorder(stream);
+      let chunks = [];
+      voiceEvidenceRec.ondataavailable = e => chunks.push(e.data);
+      voiceEvidenceRec.onstop = () => {
+        const blob = new Blob(chunks, { type:'audio/wav' });
+        const url = URL.createObjectURL(blob);
+        const area = document.getElementById('evPreviewArea');
+        area.innerHTML = `<div style="background:var(--bg-input);border-radius:8px;padding:12px;"><div style="font-weight:600;margin-bottom:6px;">🎤 Recorded Audio</div><audio controls src="${url}"></audio></div>`;
+        icon.textContent = '🎤';
+        label.textContent = 'Record Voice';
+        voiceEvidenceRecording = false;
+      };
+      voiceEvidenceRec.start();
+      voiceEvidenceRecording = true;
+      icon.textContent = '⏹';
+      label.textContent = 'Stop';
+    });
+  } else {
+    voiceEvidenceRec.stop();
+  }
+}
+
+function submitEvidence() {
+  const caseId = document.getElementById('ev_case').value;
+  const type = document.getElementById('ev_type').value;
+  const desc = document.getElementById('ev_desc').value || 'New evidence';
+  const officer = document.getElementById('ev_officer').value || 'R. Kumar';
+  if (!caseId) { alert('Please enter a Case ID'); return; }
+  const newEv = {
+    id: 'EV-' + String(evidenceItems.length + 1).padStart(3,'0'),
+    name: `Evidence_${type}_${Date.now()}.${type==='photo'?'jpg':type==='video'?'mp4':type==='voice'?'wav':'pdf'}`,
+    type, caseId, desc, officer,
+    date: new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }),
+    size: Math.floor(Math.random()*50+1) + ' MB'
+  };
+  evidenceItems.unshift(newEv);
+  renderEvidence(currentFilter);
+  closeUploadModal();
+  showToast('✅ Evidence uploaded and secured successfully!');
+}
+
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--color-primary);color:#fff;padding:12px 20px;border-radius:12px;font-size:0.875rem;font-weight:600;z-index:9999;animation:fadeInUp 0.3s ease;box-shadow:0 8px 24px rgba(59,130,246,0.4)';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+renderEvidence('all');
+</script>
+</body>
+</html>

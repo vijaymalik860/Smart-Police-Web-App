@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Criminal Database — Smart Police</title>
+  <link rel="stylesheet" href="css/style.css" /><link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .criminal-card {
+      background: var(--bg-card); border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg); padding: 20px;
+      display: flex; flex-direction: column; gap: 12px;
+      transition: var(--transition); cursor: pointer;
+    }
+    .criminal-card:hover { border-color: var(--color-primary); transform: translateY(-2px); box-shadow: var(--shadow-glow); }
+    .criminal-header { display: flex; align-items: center; gap: 12px; }
+    .criminal-avatar {
+      width: 56px; height: 56px; border-radius: var(--radius-md); flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.5rem; font-weight: 700; color: #fff;
+    }
+    .criminal-name { font-size: 1rem; font-weight: 700; }
+    .criminal-id { font-size: 0.75rem; color: var(--text-muted); }
+    .criminal-detail-row { font-size: 0.8rem; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+    .risk-bar-wrap { height: 4px; background: var(--bg-input); border-radius: 2px; overflow: hidden; flex: 1; }
+    .risk-bar { height: 100%; border-radius: 2px; }
+    .ai-summary {
+      background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.15);
+      border-radius: var(--radius-md); padding: 10px 12px;
+      font-size: 0.78rem; color: var(--text-secondary); line-height: 1.6;
+    }
+    .ai-summary-label { font-size: 0.7rem; color: var(--color-cyan); font-weight: 700; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .search-highlight { background: rgba(59,130,246,0.3); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <nav class="sidebar" id="sidebar"></nav>
+  <div class="main-content">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 style="font-size:1.1rem;font-weight:700;">👤 Criminal <span style="color:var(--color-primary)">Database</span></h1>
+      </div>
+      <div class="topbar-right">
+        <div class="lang-toggle">
+          <button class="lang-btn active" data-lang="en" onclick="App.setLang('en')">EN</button>
+          <button class="lang-btn" data-lang="hi" onclick="App.setLang('hi')">हि</button>
+        </div>
+        <a href="alerts.html" class="notif-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="notif-dot"></span></a>
+        <div class="avatar">R</div>
+      </div>
+    </header>
+    <div class="page-container">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">👤 Criminal <span>Database</span></h1>
+          <p class="page-subtitle">1,342 records · AI risk scoring enabled</p>
+        </div>
+        <button class="btn btn-primary" onclick="openAddModal()">➕ Add Record</button>
+      </div>
+
+      <!-- Search & Filters -->
+      <div class="search-bar-wrap mb-20">
+        <div class="search-bar" style="flex:1;max-width:460px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" id="crimSearch" placeholder="AI-powered search — name, crime, location..." oninput="searchCriminals(this.value)" />
+        </div>
+        <select class="form-control" id="statusFilter" onchange="applyFilters()" style="width:160px;padding:10px 14px;">
+          <option value="all">All Status</option>
+          <option value="wanted">Wanted</option>
+          <option value="arrested">Arrested</option>
+          <option value="released">Released</option>
+          <option value="parole">On Parole</option>
+        </select>
+        <select class="form-control" id="riskFilter" onchange="applyFilters()" style="width:140px;padding:10px 14px;">
+          <option value="all">All Risk</option>
+          <option value="high">High Risk</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low Risk</option>
+        </select>
+      </div>
+
+      <!-- Cards Grid -->
+      <div class="grid-auto" id="criminalsGrid"></div>
+      <div id="noResultsCrim" class="empty-state hidden"><p>🔍 No criminals found matching your search.</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="crimModal">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-header">
+      <div class="modal-title" id="crimModalTitle">Criminal Profile</div>
+      <button class="modal-close" onclick="closeCrimModal()">✕</button>
+    </div>
+    <div id="crimModalContent"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
+<script src="js/app.js"></script>
+<script>
+const criminals = [
+  { id:'CR-001', name:'Mukesh Yadav', age:34, gender:'Male', crimes:['Robbery','Assault'], status:'wanted', risk:'high', riskScore:88, location:'Lal Chowk area', arrests:4, lastSeen:'15 Mar 2026', bio:'Serial offender with history of armed robbery. Known to operate in market areas. Avoid direct confrontation — armed and dangerous.', emoji:'😤', color:'#ef4444' },
+  { id:'CR-002', name:'Suleman Khan', age:41, gender:'Male', crimes:['Fraud','Cybercrime'], status:'arrested', risk:'medium', riskScore:62, location:'Civil Lines', arrests:2, lastSeen:'10 Mar 2026', bio:'White-collar criminal specializing in online banking fraud and phishing schemes. Currently in custody pending trial.', emoji:'🕴️', color:'#f59e0b' },
+  { id:'CR-003', name:'Pinky Devi', age:28, gender:'Female', crimes:['Theft'], status:'parole', risk:'low', riskScore:28, location:'Sadar Bazar', arrests:1, lastSeen:'12 Mar 2026', bio:'First-time offender convicted of shoplifting. Currently on parole with good behavior record. Low recidivism risk.', emoji:'👩', color:'#10b981' },
+  { id:'CR-004', name:'Bhola Ram', age:52, gender:'Male', crimes:['Assault','Domestic Violence'], status:'released', risk:'medium', riskScore:55, location:'Gandhi Nagar', arrests:3, lastSeen:'08 Mar 2026', bio:'History of domestic violence and public assault. Released after serving sentence. Psychological assessment recommended.', emoji:'👨', color:'#f59e0b' },
+  { id:'CR-005', name:'Raju Chauhan', age:23, gender:'Male', crimes:['Robbery','Missing Person'], status:'wanted', risk:'high', riskScore:91, location:'Station Road', arrests:0, lastSeen:'17 Mar 2026', bio:'Primary suspect in multiple armed robberies in the Station Road corridor. Identified via CCTV. Do not approach alone — extremely dangerous.', emoji:'🚨', color:'#dc2626' },
+  { id:'CR-006', name:'Lakshmi Patel', age:36, gender:'Female', crimes:['Cybercrime','Fraud'], status:'arrested', risk:'medium', riskScore:70, location:'Sector 12', arrests:1, lastSeen:'05 Mar 2026', bio:'Involved in a large-scale online fraud network. Currently in judicial custody. Cooperating with police investigation.', emoji:'💻', color:'#8b5cf6' },
+  { id:'CR-007', name:'Harish Mishra', age:45, gender:'Male', crimes:['Theft','Robbery'], status:'released', risk:'low', riskScore:35, location:'Civil Lines', arrests:2, lastSeen:'01 Mar 2026', bio:'Completed 2-year sentence for theft. Released on good conduct. Currently registered with probation officer.', emoji:'👴', color:'#06b6d4' },
+  { id:'CR-008', name:'Devraj Singh', age:29, gender:'Male', crimes:['Murder','Assault'], status:'arrested', risk:'high', riskScore:95, location:'Lal Chowk', arrests:1, lastSeen:'02 Feb 2026', bio:'Charged with first-degree murder. In maximum security custody awaiting trial. Classified as extreme risk.', emoji:'⚠️', color:'#ef4444' },
+];
+
+const STATUS_BADGE = { wanted:'<span class="badge badge-red">🔴 Wanted</span>', arrested:'<span class="badge badge-blue">🔵 Arrested</span>', released:'<span class="badge badge-green">🟢 Released</span>', parole:'<span class="badge badge-yellow">🟡 On Parole</span>' };
+const RISK_COLOR = { high:'#ef4444', medium:'#f59e0b', low:'#10b981' };
+
+let filteredCrims = [...criminals];
+let crimFuse = new Fuse(criminals, { keys:['name','id','crimes','location','bio'], threshold:0.4 });
+
+function renderCriminals(data) {
+  const grid = document.getElementById('criminalsGrid');
+  const noRes = document.getElementById('noResultsCrim');
+  if (!data.length) { grid.innerHTML=''; noRes.classList.remove('hidden'); return; }
+  noRes.classList.add('hidden');
+  grid.innerHTML = data.map(c => `
+    <div class="criminal-card fade-in-up" onclick="viewCriminal('${c.id}')">
+      <div class="criminal-header">
+        <div class="criminal-avatar" style="background:linear-gradient(135deg,${c.color}66,${c.color}33)">${c.emoji}</div>
+        <div>
+          <div class="criminal-name">${c.name}</div>
+          <div class="criminal-id">${c.id} · Age ${c.age}</div>
+          <div style="margin-top:4px">${STATUS_BADGE[c.status]||''}</div>
+        </div>
+      </div>
+      <div class="criminal-detail-row">🔪 ${c.crimes.join(', ')}</div>
+      <div class="criminal-detail-row">📍 ${c.location}</div>
+      <div class="criminal-detail-row">
+        ⚡ Risk Score: <span style="color:${RISK_COLOR[c.risk]};font-weight:700;margin:0 4px">${c.riskScore}/100</span>
+        <div class="risk-bar-wrap"><div class="risk-bar" style="width:${c.riskScore}%;background:${RISK_COLOR[c.risk]}"></div></div>
+      </div>
+      <div class="ai-summary">
+        <div class="ai-summary-label">🤖 AI ASSESSMENT</div>
+        ${c.bio.slice(0,120)}...
+      </div>
+    </div>
+  `).join('');
+}
+
+function searchCriminals(q) {
+  if (!q.trim()) { filteredCrims = [...criminals]; applyFilters(); return; }
+  filteredCrims = crimFuse.search(q).map(r => r.item);
+  applyFilters();
+}
+
+function applyFilters() {
+  const statusF = document.getElementById('statusFilter').value;
+  const riskF = document.getElementById('riskFilter').value;
+  let data = [...filteredCrims];
+  if (statusF !== 'all') data = data.filter(c => c.status === statusF);
+  if (riskF !== 'all') data = data.filter(c => c.risk === riskF);
+  renderCriminals(data);
+}
+
+function viewCriminal(id) {
+  const c = criminals.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('crimModalTitle').textContent = c.name + ' · ' + c.id;
+  document.getElementById('crimModalContent').innerHTML = `
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
+      <div class="criminal-avatar avatar-lg" style="width:72px;height:72px;font-size:2rem;background:linear-gradient(135deg,${c.color}66,${c.color}33)">${c.emoji}</div>
+      <div>
+        <div style="font-size:1.3rem;font-weight:800">${c.name}</div>
+        <div style="font-size:0.85rem;color:var(--text-muted)">${c.id} · ${c.gender} · Age ${c.age}</div>
+        <div style="margin-top:6px;">${STATUS_BADGE[c.status]}</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+      <div><div class="form-label">Crimes Committed</div><div>${c.crimes.map(cr=>`<span class="badge badge-red" style="margin-right:4px">${cr}</span>`).join('')}</div></div>
+      <div><div class="form-label">Total Arrests</div><div style="font-size:1.4rem;font-weight:800">${c.arrests}</div></div>
+      <div><div class="form-label">Last Known Location</div><div>📍 ${c.location}</div></div>
+      <div><div class="form-label">Last Seen</div><div>🗓 ${c.lastSeen}</div></div>
+    </div>
+    <div style="margin-bottom:16px;">
+      <div class="form-label">AI Risk Score</div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:6px;">
+        <div style="font-size:2rem;font-weight:900;color:${RISK_COLOR[c.risk]}">${c.riskScore}</div>
+        <div style="flex:1;"><div class="risk-bar-wrap" style="height:10px;"><div class="risk-bar" style="width:${c.riskScore}%;background:${RISK_COLOR[c.risk]}"></div></div><div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">${c.risk.toUpperCase()} RISK</div></div>
+      </div>
+    </div>
+    <div class="ai-summary">
+      <div class="ai-summary-label">🤖 AI PROFILE SUMMARY</div>
+      ${c.bio}
+    </div>
+    <div style="display:flex;gap:10px;margin-top:20px;">
+      <button class="btn btn-danger btn-sm">🚨 Issue Alert</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeCrimModal()">Close</button>
+    </div>
+  `;
+  document.getElementById('crimModal').classList.add('active');
+}
+function closeCrimModal() { document.getElementById('crimModal').classList.remove('active'); }
+function openAddModal() { alert('Add Criminal record form — connect to backend to enable.'); }
+
+renderCriminals(criminals);
+</script>
+</body>
+</html>

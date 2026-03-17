@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Smart Police</title>
+  <meta name="description" content="Smart Police AI Dashboard - Overview of crime statistics, active cases, and recent activity" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    .bg-glow-top {
+      position: fixed; top: 0; left: var(--sidebar-width); right: 0; height: 300px;
+      background: radial-gradient(ellipse at 60% 0%, rgba(59,130,246,0.08) 0%, transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+    .activity-item {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 14px 0; border-bottom: 1px solid var(--border-color);
+    }
+    .activity-item:last-child { border-bottom: none; }
+    .activity-dot {
+      width: 36px; height: 36px; border-radius: var(--radius-md);
+      display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;
+    }
+    .activity-info { flex: 1; }
+    .activity-title { font-size: 0.875rem; font-weight: 500; color: var(--text-primary); }
+    .activity-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .activity-time { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+    .quick-action {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 20px 12px; border-radius: var(--radius-lg);
+      background: var(--bg-card); border: 1px solid var(--border-color);
+      cursor: pointer; transition: var(--transition); text-decoration: none;
+      text-align: center;
+    }
+    .quick-action:hover { border-color: var(--color-primary); background: var(--color-primary-glow); transform: translateY(-2px); }
+    .quick-action-icon { font-size: 2rem; }
+    .quick-action-label { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
+    .priority-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+    .priority-row:last-child { border-bottom: none; }
+    .priority-label { font-size: 0.8rem; flex: 1; color: var(--text-primary); }
+    .priority-bar-wrap { flex: 2; height: 6px; background: var(--bg-input); border-radius: 3px; overflow: hidden; }
+    .priority-bar { height: 100%; border-radius: 3px; transition: width 1s ease; }
+    .priority-count { font-size: 0.75rem; color: var(--text-muted); width: 30px; text-align: right; }
+    .chart-wrap { position: relative; height: 220px; }
+    .chart-wrap-lg { position: relative; height: 280px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <nav class="sidebar" id="sidebar"></nav>
+  <div class="main-content">
+    <div class="bg-glow-top"></div>
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" placeholder="Search cases, FIRs, criminals..." />
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="lang-toggle">
+          <button class="lang-btn active" data-lang="en" onclick="App.setLang('en')">EN</button>
+          <button class="lang-btn" data-lang="hi" onclick="App.setLang('hi')">हि</button>
+        </div>
+        <a href="alerts.html" class="notif-btn" title="Alerts">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="notif-dot"></span>
+        </a>
+        <div class="avatar" onclick="window.location='settings.html'" title="Profile">R</div>
+      </div>
+    </header>
+
+    <!-- Page Content -->
+    <div class="page-container">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">📊 <span>Dashboard</span></h1>
+          <p class="page-subtitle" id="welcomeMsg">Good Morning, Ramesh Kumar · Tuesday, 17 March 2026</p>
+        </div>
+        <a href="fir.html" class="btn btn-primary">
+          ➕ File New FIR
+        </a>
+      </div>
+
+      <!-- Stats Grid -->
+      <div class="grid-4 mb-24 fade-in-up">
+        <div class="stat-card blue stagger-1">
+          <div class="stat-icon blue">📋</div>
+          <div class="stat-info">
+            <div class="stat-value" id="totalFIRs">247</div>
+            <div class="stat-label">Total FIRs</div>
+            <div class="stat-change up">▲ 12% this month</div>
+          </div>
+        </div>
+        <div class="stat-card yellow stagger-2">
+          <div class="stat-icon yellow">📁</div>
+          <div class="stat-info">
+            <div class="stat-value" id="activeCases">89</div>
+            <div class="stat-label">Active Cases</div>
+            <div class="stat-change down">▼ 3 from yesterday</div>
+          </div>
+        </div>
+        <div class="stat-card green stagger-3">
+          <div class="stat-icon green">✅</div>
+          <div class="stat-info">
+            <div class="stat-value">73<span style="font-size:1.2rem">%</span></div>
+            <div class="stat-label">Solve Rate</div>
+            <div class="stat-change up">▲ 5% vs last month</div>
+          </div>
+        </div>
+        <div class="stat-card red stagger-4">
+          <div class="stat-icon red">👤</div>
+          <div class="stat-info">
+            <div class="stat-value">1,342</div>
+            <div class="stat-label">Criminal Records</div>
+            <div class="stat-change up">▲ 8 new this week</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid-2 mb-24">
+        <div class="card fade-in-up stagger-2">
+          <div class="card-title">📈 Monthly Crime Trend</div>
+          <div class="chart-wrap-lg"><canvas id="trendChart"></canvas></div>
+        </div>
+        <div class="card fade-in-up stagger-3">
+          <div class="card-title">🔴 Crime Type Distribution</div>
+          <div class="chart-wrap"><canvas id="typeChart"></canvas></div>
+          <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px;">
+            <span class="badge badge-red">Theft 32%</span>
+            <span class="badge badge-yellow">Assault 18%</span>
+            <span class="badge badge-blue">Fraud 22%</span>
+            <span class="badge badge-purple">Cybercrime 14%</span>
+            <span class="badge badge-cyan">Other 14%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Three columns -->
+      <div class="grid-3 mb-24">
+        <!-- Quick Actions -->
+        <div class="card fade-in-up stagger-1">
+          <div class="card-title">⚡ Quick Actions</div>
+          <div class="grid-2 gap-8">
+            <a href="fir.html" class="quick-action">
+              <div class="quick-action-icon">📋</div>
+              <div class="quick-action-label">New FIR</div>
+            </a>
+            <a href="criminals.html" class="quick-action">
+              <div class="quick-action-icon">🔍</div>
+              <div class="quick-action-label">Search Criminal</div>
+            </a>
+            <a href="crime-map.html" class="quick-action">
+              <div class="quick-action-icon">🗺️</div>
+              <div class="quick-action-label">Crime Map</div>
+            </a>
+            <a href="ai-assistant.html" class="quick-action">
+              <div class="quick-action-icon">🤖</div>
+              <div class="quick-action-label">Ask AI</div>
+            </a>
+          </div>
+        </div>
+
+        <!-- Priority Hotspots -->
+        <div class="card fade-in-up stagger-2">
+          <div class="card-title">🔥 Crime Hotspots</div>
+          <div class="priority-row">
+            <div class="priority-label">Lal Chowk</div>
+            <div class="priority-bar-wrap"><div class="priority-bar" style="width:82%; background:var(--color-red)"></div></div>
+            <div class="priority-count">82</div>
+          </div>
+          <div class="priority-row">
+            <div class="priority-label">Sadar Bazar</div>
+            <div class="priority-bar-wrap"><div class="priority-bar" style="width:65%; background:var(--color-orange)"></div></div>
+            <div class="priority-count">65</div>
+          </div>
+          <div class="priority-row">
+            <div class="priority-label">Civil Lines</div>
+            <div class="priority-bar-wrap"><div class="priority-bar" style="width:48%; background:var(--color-yellow)"></div></div>
+            <div class="priority-count">48</div>
+          </div>
+          <div class="priority-row">
+            <div class="priority-label">Gandhi Nagar</div>
+            <div class="priority-bar-wrap"><div class="priority-bar" style="width:37%; background:var(--color-primary)"></div></div>
+            <div class="priority-count">37</div>
+          </div>
+          <div class="priority-row">
+            <div class="priority-label">Station Road</div>
+            <div class="priority-bar-wrap"><div class="priority-bar" style="width:22%; background:var(--color-cyan)"></div></div>
+            <div class="priority-count">22</div>
+          </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="card fade-in-up stagger-3">
+          <div class="card-title">🕐 Recent Activity</div>
+          <div class="activity-item">
+            <div class="activity-dot" style="background:rgba(59,130,246,0.15)">📋</div>
+            <div class="activity-info">
+              <div class="activity-title">FIR #2024-1153 Filed</div>
+              <div class="activity-sub">Theft · Sadar Bazar</div>
+            </div>
+            <div class="activity-time">2m ago</div>
+          </div>
+          <div class="activity-item">
+            <div class="activity-dot" style="background:rgba(16,185,129,0.15)">✅</div>
+            <div class="activity-info">
+              <div class="activity-title">Case #C-441 Closed</div>
+              <div class="activity-sub">Officer: R. Kumar</div>
+            </div>
+            <div class="activity-time">15m ago</div>
+          </div>
+          <div class="activity-item">
+            <div class="activity-dot" style="background:rgba(245,158,11,0.15)">⚠️</div>
+            <div class="activity-info">
+              <div class="activity-title">Alert: Serial Theft Suspect</div>
+              <div class="activity-sub">Lal Chowk Area</div>
+            </div>
+            <div class="activity-time">1h ago</div>
+          </div>
+          <div class="activity-item">
+            <div class="activity-dot" style="background:rgba(139,92,246,0.15)">🤖</div>
+            <div class="activity-info">
+              <div class="activity-title">AI Risk Assessment Updated</div>
+              <div class="activity-sub">12 profiles re-scored</div>
+            </div>
+            <div class="activity-time">3h ago</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent FIRs table -->
+      <div class="card fade-in-up">
+        <div class="flex justify-between items-center mb-16">
+          <div class="card-title" style="margin-bottom:0">📋 Recent FIRs</div>
+          <a href="fir.html" class="btn btn-secondary btn-sm">View All →</a>
+        </div>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>FIR No.</th><th>Complainant</th><th>Type</th><th>Location</th><th>Date</th><th>Status</th><th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="recentFirTable">
+              <tr><td class="td-primary">#2024-1153</td><td>Suresh Patel</td><td>Theft</td><td>Sadar Bazar</td><td>17 Mar 2026</td><td><span class="badge badge-yellow">Pending</span></td><td><a href="fir.html" class="btn btn-sm btn-secondary">View</a></td></tr>
+              <tr><td class="td-primary">#2024-1152</td><td>Meera Singh</td><td>Fraud</td><td>Civil Lines</td><td>16 Mar 2026</td><td><span class="badge badge-blue">Investigating</span></td><td><a href="fir.html" class="btn btn-sm btn-secondary">View</a></td></tr>
+              <tr><td class="td-primary">#2024-1151</td><td>Abdul Karim</td><td>Assault</td><td>Lal Chowk</td><td>16 Mar 2026</td><td><span class="badge badge-green">Resolved</span></td><td><a href="fir.html" class="btn btn-sm btn-secondary">View</a></td></tr>
+              <tr><td class="td-primary">#2024-1150</td><td>Priya Sharma</td><td>Cybercrime</td><td>Gandhi Nagar</td><td>15 Mar 2026</td><td><span class="badge badge-purple">Under Review</span></td><td><a href="fir.html" class="btn btn-sm btn-secondary">View</a></td></tr>
+              <tr><td class="td-primary">#2024-1149</td><td>Rajesh Gupta</td><td>Robbery</td><td>Station Road</td><td>15 Mar 2026</td><td><span class="badge badge-red">Urgent</span></td><td><a href="fir.html" class="btn btn-sm btn-secondary">View</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /page-container -->
+  </div><!-- /main-content -->
+</div><!-- /app-layout -->
+
+<script src="js/app.js"></script>
+<script>
+// Welcome message
+(function() {
+  const h = new Date().getHours();
+  const greet = h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening';
+  const u = JSON.parse(localStorage.getItem('sp_user') || '{}');
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const d = new Date();
+  const msg = `${greet}, ${u.name || 'Officer'} · ${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  document.getElementById('welcomeMsg').textContent = msg;
+})();
+
+// Charts
+window.addEventListener('DOMContentLoaded', () => {
+  const chartDefaults = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Inter', size: 12 } } } }
+  };
+
+  // Trend chart
+  const trendCtx = document.getElementById('trendChart').getContext('2d');
+  const grad = trendCtx.createLinearGradient(0, 0, 0, 280);
+  grad.addColorStop(0, 'rgba(59,130,246,0.3)');
+  grad.addColorStop(1, 'rgba(59,130,246,0)');
+  new Chart(trendCtx, {
+    type: 'line',
+    data: {
+      labels: ['Sep','Oct','Nov','Dec','Jan','Feb','Mar'],
+      datasets: [{
+        label: 'Total Crimes',
+        data: [180, 210, 195, 230, 205, 220, 247],
+        borderColor: '#3b82f6', backgroundColor: grad, fill: true,
+        tension: 0.4, borderWidth: 2, pointBackgroundColor: '#3b82f6',
+        pointRadius: 4, pointHoverRadius: 6
+      }, {
+        label: 'Solved',
+        data: [130, 158, 148, 172, 152, 164, 181],
+        borderColor: '#10b981', backgroundColor: 'transparent',
+        tension: 0.4, borderWidth: 2, borderDash: [5,5],
+        pointBackgroundColor: '#10b981', pointRadius: 3
+      }]
+    },
+    options: { ...chartDefaults, scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#475569' } },
+      y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#475569' } }
+    }}
+  });
+
+  // Type donut chart
+  const typeCtx = document.getElementById('typeChart').getContext('2d');
+  new Chart(typeCtx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Theft','Assault','Fraud','Cybercrime','Other'],
+      datasets: [{
+        data: [32, 18, 22, 14, 14],
+        backgroundColor: ['#ef4444','#f59e0b','#3b82f6','#8b5cf6','#06b6d4'],
+        borderWidth: 0, hoverOffset: 8
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      cutout: '70%',
+      plugins: { legend: { display: false } }
+    }
+  });
+});
+</script>
+</body>
+</html>

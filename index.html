@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Police — Secure Login</title>
+  <meta name="description" content="Smart Police AI-Powered Law Enforcement System — Secure Login Portal" />
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; }
+
+    /* Animated background */
+    .login-bg {
+      position: fixed; inset: 0; z-index: 0;
+      background: radial-gradient(ellipse at 20% 50%, rgba(59,130,246,0.12) 0%, transparent 60%),
+                  radial-gradient(ellipse at 80% 20%, rgba(6,182,212,0.08) 0%, transparent 50%),
+                  radial-gradient(ellipse at 60% 80%, rgba(139,92,246,0.06) 0%, transparent 50%),
+                  var(--bg-primary);
+    }
+    .login-grid {
+      position: fixed; inset: 0; z-index: 0;
+      background-image: linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      mask-image: radial-gradient(ellipse at center, black 20%, transparent 80%);
+    }
+    /* Floating orbs */
+    .orb {
+      position: fixed; border-radius: 50%; filter: blur(60px); pointer-events: none;
+      animation: orbFloat 8s ease-in-out infinite;
+    }
+    .orb-1 { width: 300px; height: 300px; background: rgba(59,130,246,0.1); top: 10%; left: 10%; animation-delay: 0s; }
+    .orb-2 { width: 200px; height: 200px; background: rgba(6,182,212,0.08); bottom: 20%; right: 10%; animation-delay: 3s; }
+    .orb-3 { width: 150px; height: 150px; background: rgba(139,92,246,0.07); top: 60%; left: 60%; animation-delay: 6s; }
+    @keyframes orbFloat {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-30px) scale(1.05); }
+    }
+
+    /* Login Card */
+    .login-card {
+      position: relative; z-index: 10;
+      width: 420px; max-width: 95vw;
+      background: rgba(13,18,32,0.85);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-xl);
+      padding: 40px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.5), var(--shadow-glow);
+      animation: fadeInUp 0.5s ease both;
+    }
+
+    /* Logo */
+    .login-logo {
+      text-align: center; margin-bottom: 28px;
+    }
+    .logo-shield {
+      width: 80px; height: 80px;
+      background: linear-gradient(135deg, var(--color-primary), var(--color-cyan));
+      border-radius: 20px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2.5rem;
+      margin: 0 auto 16px;
+      box-shadow: 0 8px 32px var(--color-primary-glow), 0 0 0 8px rgba(59,130,246,0.1);
+      animation: logoGlow 3s ease-in-out infinite;
+    }
+    @keyframes logoGlow {
+      0%, 100% { box-shadow: 0 8px 32px var(--color-primary-glow), 0 0 0 8px rgba(59,130,246,0.1); }
+      50% { box-shadow: 0 8px 40px rgba(59,130,246,0.5), 0 0 0 12px rgba(59,130,246,0.08); }
+    }
+    .login-app-name { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
+    .login-app-name span { color: var(--color-cyan); }
+    .login-app-sub { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
+    .login-badge-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.25);
+      border-radius: var(--radius-full); padding: 4px 12px;
+      font-size: 0.72rem; color: var(--color-green); margin-top: 12px;
+    }
+
+    /* Lang toggle on top */
+    .top-lang { display: flex; justify-content: flex-end; margin-bottom: 20px; }
+
+    /* Error message */
+    .error-msg {
+      background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+      border-radius: var(--radius-md); padding: 10px 14px;
+      color: var(--color-red); font-size: 0.85rem;
+      display: none; margin-bottom: 16px;
+      align-items: center; gap: 8px;
+    }
+    .error-msg.show { display: flex; animation: fadeIn 0.3s ease; }
+
+    /* Login button loading */
+    .btn-login {
+      width: 100%; padding: 14px;
+      background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
+      color: #fff; border: none; border-radius: var(--radius-md);
+      font-size: 1rem; font-weight: 700; cursor: pointer;
+      transition: var(--transition); letter-spacing: 0.02em;
+      box-shadow: 0 4px 20px var(--color-primary-glow);
+      position: relative; overflow: hidden;
+    }
+    .btn-login::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+    }
+    .btn-login:hover { transform: translateY(-1px); box-shadow: 0 6px 28px rgba(59,130,246,0.5); }
+    .btn-login:active { transform: scale(0.98); }
+    .btn-login.loading { opacity: 0.8; pointer-events: none; }
+
+    /* Remember me & divider */
+    .login-meta { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 20px; }
+    .checkbox-wrap { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
+    .checkbox-wrap input { accent-color: var(--color-primary); }
+    .hint-text { font-size: 0.75rem; color: var(--text-muted); text-align: center; margin-top: 20px; padding: 10px; background: var(--bg-input); border-radius: var(--radius-md); }
+    .hint-text code { color: var(--color-cyan); }
+
+    /* Divider */
+    .divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; }
+    .divider-line { flex: 1; height: 1px; background: var(--border-color); }
+    .divider-text { font-size: 0.75rem; color: var(--text-muted); }
+
+    /* Footer text */
+    .login-footer { text-align: center; font-size: 0.72rem; color: var(--text-muted); margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <div class="login-bg"></div>
+  <div class="login-grid"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <div class="login-card">
+    <!-- Language Toggle -->
+    <div class="top-lang">
+      <div class="lang-toggle">
+        <button class="lang-btn active" data-lang="en" onclick="App.setLang('en')">EN</button>
+        <button class="lang-btn" data-lang="hi" onclick="App.setLang('hi')">हि</button>
+      </div>
+    </div>
+
+    <!-- Logo -->
+    <div class="login-logo">
+      <div class="logo-shield">🚔</div>
+      <div class="login-app-name" data-t="login_title">Smart Police</div>
+      <div class="login-app-sub" data-t="login_subtitle">AI-Powered Law Enforcement System</div>
+      <div class="login-badge-pill">
+        <span>🟢</span> <span data-t="login_badge">Secure Portal</span>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div class="error-msg" id="errorMsg">
+      ⚠️ <span id="errorText">Invalid credentials. Please try again.</span>
+    </div>
+
+    <!-- Form -->
+    <form id="loginForm" onsubmit="handleLogin(event)">
+      <div class="form-group">
+        <label class="form-label" data-t="login_username">Badge / Username</label>
+        <div class="input-group">
+          <span class="input-icon">👤</span>
+          <input id="username" type="text" class="form-control" data-t="login_username"
+            placeholder="Badge / Username" autocomplete="username" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" data-t="login_password">Password</label>
+        <div class="input-group">
+          <span class="input-icon">🔑</span>
+          <input id="password" type="password" class="form-control" data-t="login_password"
+            placeholder="Password" autocomplete="current-password" required />
+          <button type="button" class="input-icon-right" id="eyeBtn" onclick="togglePassword()" title="Show/Hide Password">
+            👁️
+          </button>
+        </div>
+      </div>
+
+      <div class="login-meta">
+        <label class="checkbox-wrap">
+          <input type="checkbox" id="rememberMe" />
+          <span data-t="login_remember">Remember Me</span>
+        </label>
+      </div>
+
+      <button type="submit" class="btn-login" id="loginBtn">
+        <span data-t="login_btn">Sign In</span>
+      </button>
+    </form>
+
+    <div class="hint-text">
+      <span data-t="login_hint">Demo: admin / admin123</span>
+    </div>
+
+    <div class="login-footer">
+      © 2026 Smart Police System · Secured with AES-256 · All rights reserved
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    function togglePassword() {
+      const pwd = document.getElementById('password');
+      const btn = document.getElementById('eyeBtn');
+      if (pwd.type === 'password') {
+        pwd.type = 'text';
+        btn.textContent = '🙈';
+        btn.title = 'Hide Password';
+      } else {
+        pwd.type = 'password';
+        btn.textContent = '👁️';
+        btn.title = 'Show Password';
+      }
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      const err = document.getElementById('errorMsg');
+      btn.classList.add('loading');
+      btn.querySelector('span').textContent = '🔄 Authenticating...';
+      err.classList.remove('show');
+
+      setTimeout(() => {
+        const u = document.getElementById('username').value.trim();
+        const p = document.getElementById('password').value;
+        const ok = App.login(u, p);
+        if (!ok) {
+          err.classList.add('show');
+          btn.classList.remove('loading');
+          btn.querySelector('span').setAttribute('data-t', 'login_btn');
+          btn.querySelector('span').textContent = App.t('login_btn');
+        }
+      }, 900);
+    }
+
+    // Pre-fill remembered user
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = localStorage.getItem('sp_remembered');
+      if (saved) document.getElementById('username').value = saved;
+    });
+  </script>
+</body>
+</html>

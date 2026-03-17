@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alerts — Smart Police</title>
+  <link rel="stylesheet" href="css/style.css" /><link rel="stylesheet" href="css/sidebar.css" />
+  <style>
+    .alert-item {
+      background:var(--bg-card); border:1px solid var(--border-color);
+      border-radius:var(--radius-lg); padding:16px 20px;
+      display:flex; gap:14px; align-items:flex-start;
+      transition:var(--transition); margin-bottom:12px;
+    }
+    .alert-item:hover { border-color:rgba(255,255,255,0.12); }
+    .alert-item.unread { border-left:3px solid var(--color-primary); }
+    .alert-item.high { border-left-color:var(--color-red); }
+    .alert-item.medium { border-left-color:var(--color-yellow); }
+    .alert-item.low { border-left-color:var(--color-green); }
+    .alert-icon { font-size:1.8rem; flex-shrink:0; }
+    .alert-content { flex:1; }
+    .alert-title { font-size:0.9rem; font-weight:700; color:var(--text-primary); margin-bottom:4px; }
+    .alert-desc { font-size:0.82rem; color:var(--text-secondary); line-height:1.5; }
+    .alert-meta { display:flex; gap:10px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+    .alert-time { font-size:0.72rem; color:var(--text-muted); }
+    .alert-actions { display:flex; gap:8px; }
+    .unread-dot { width:8px;height:8px;border-radius:50%;background:var(--color-primary);flex-shrink:0;margin-top:6px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <nav class="sidebar" id="sidebar"></nav>
+  <div class="main-content">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 style="font-size:1.1rem;font-weight:700;">🔔 Alerts & <span style="color:var(--color-primary)">Notifications</span></h1>
+      </div>
+      <div class="topbar-right">
+        <div class="lang-toggle">
+          <button class="lang-btn active" data-lang="en" onclick="App.setLang('en')">EN</button>
+          <button class="lang-btn" data-lang="hi" onclick="App.setLang('hi')">हि</button>
+        </div>
+        <div class="avatar">R</div>
+      </div>
+    </header>
+    <div class="page-container">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">🔔 Alerts & <span>Notifications</span></h1>
+          <p class="page-subtitle" id="unreadCount">2 unread alerts</p>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="markAllRead()">✅ Mark All Read</button>
+      </div>
+
+      <!-- Filter -->
+      <div class="fir-status-filter mb-20" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="filter-chip active" onclick="filterAlerts('all',this)">All</div>
+        <div class="filter-chip" onclick="filterAlerts('high',this)">🔴 High</div>
+        <div class="filter-chip" onclick="filterAlerts('medium',this)">🟡 Medium</div>
+        <div class="filter-chip" onclick="filterAlerts('low',this)">🟢 Low</div>
+        <div class="filter-chip" onclick="filterAlerts('unread',this)">🔵 Unread</div>
+      </div>
+
+      <div id="alertsList"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+let alerts = [
+  { id:1, priority:'high', icon:'🚨', title:'Armed Suspect Spotted — Station Road', desc:'Eyewitness reports armed individual matching CR-005 (Raju Chauhan) at Station Road junction. All units in area advised to respond with backup.', time:'2 min ago', unread:true, cat:'Security' },
+  { id:2, priority:'high', icon:'⚠️', title:'Missing Minor — No Update (72 hours)', desc:'Case C-437 (Missing Person) has exceeded 72-hour mark without new leads. DSP has been auto-notified. Escalation recommended.', time:'15 min ago', unread:true, cat:'Case' },
+  { id:3, priority:'medium', icon:'🔔', title:'New FIR Assigned — #2024-1153', desc:'FIR filed for theft at Sadar Bazar has been assigned to your station. Review and assign to investigating officer.', time:'1 hour ago', unread:false, cat:'FIR' },
+  { id:4, priority:'medium', icon:'🤖', title:'AI Risk Score Updated — CR-001', desc:'Monthly AI risk re-assessment increased Mukesh Yadav score from 82 to 88. Classified as Extreme Risk. Consider issuing lookout notice.', time:'3 hours ago', unread:false, cat:'AI' },
+  { id:5, priority:'low', icon:'📋', title:'Monthly Crime Report Ready', desc:'March 2026 crime statistics report has been generated. Total incidents: 247. Solve rate: 73%. Full report available in Analytics.', time:'5 hours ago', unread:false, cat:'Report' },
+  { id:6, priority:'medium', icon:'📅', title:'Court Hearing Tomorrow — Case C-434', desc:'Domestic violence case C-434 has court hearing scheduled for 18 Mar 2026 at 11:00 AM. Ensure all evidence and statements are submitted.', time:'1 day ago', unread:false, cat:'Court' },
+  { id:7, priority:'low', icon:'✅', title:'Case C-436 Successfully Closed', desc:'Chain snatching case C-436 has been officially closed. Chargesheet filed. Suspect Mohan Das sentenced to 6 months.', time:'2 days ago', unread:false, cat:'Case' },
+  { id:8, priority:'low', icon:'🔒', title:'System Security Alert', desc:'Unusual login attempt detected from IP 192.168.1.254 at 02:15 AM. Account temporarily locked. Reset password if this was not you.', time:'3 days ago', unread:false, cat:'Security' },
+];
+
+const PRIORITY_CONFIG = { high:{ color:'var(--color-red)', label:'HIGH' }, medium:{ color:'var(--color-yellow)', label:'MEDIUM' }, low:{ color:'var(--color-green)', label:'LOW' } };
+
+function renderAlerts(data) {
+  const list = document.getElementById('alertsList');
+  if (!data.length) { list.innerHTML = '<div class="empty-state"><p>🔔 No alerts found.</p></div>'; return; }
+  list.innerHTML = data.map(a => {
+    const pc = PRIORITY_CONFIG[a.priority];
+    return `
+      <div class="alert-item ${a.unread?'unread':''} ${a.priority}" id="alert-${a.id}">
+        <div class="alert-icon">${a.icon}</div>
+        <div class="alert-content">
+          <div class="alert-title">${a.title}</div>
+          <div class="alert-desc">${a.desc}</div>
+          <div class="alert-meta">
+            <span class="alert-time">⏱ ${a.time}</span>
+            <span class="badge" style="background:${pc.color}22;color:${pc.color};border-color:${pc.color}44">${pc.label}</span>
+            <span class="badge badge-gray">${a.cat}</span>
+            ${a.unread ? '<span class="badge badge-blue">UNREAD</span>' : ''}
+          </div>
+        </div>
+        <div class="alert-actions">
+          ${a.unread ? `<button class="btn btn-sm btn-secondary" onclick="markRead(${a.id})">✓ Read</button>` : ''}
+          <button class="btn btn-sm btn-danger" onclick="dismissAlert(${a.id})">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function filterAlerts(type, el) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  let data = [...alerts];
+  if (type === 'unread') data = data.filter(a => a.unread);
+  else if (type !== 'all') data = data.filter(a => a.priority === type);
+  renderAlerts(data);
+}
+
+function markRead(id) {
+  const a = alerts.find(x => x.id === id);
+  if (a) { a.unread = false; }
+  updateUnreadCount();
+  renderAlerts(alerts);
+}
+
+function markAllRead() {
+  alerts.forEach(a => a.unread = false);
+  updateUnreadCount();
+  renderAlerts(alerts);
+}
+
+function dismissAlert(id) {
+  const idx = alerts.findIndex(x => x.id === id);
+  if (idx > -1) alerts.splice(idx, 1);
+  updateUnreadCount();
+  renderAlerts(alerts);
+}
+
+function updateUnreadCount() {
+  const count = alerts.filter(a => a.unread).length;
+  document.getElementById('unreadCount').textContent = count > 0 ? `${count} unread alert${count>1?'s':''}` : 'All caught up! ✅';
+}
+
+renderAlerts(alerts);
+</script>
+</body>
+</html>
